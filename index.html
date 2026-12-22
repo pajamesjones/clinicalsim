@@ -43,13 +43,13 @@ const API='https://script.google.com/macros/s/AKfycbx16_qWLxkdMVa8ffN8vH8O35nkY5
 let USER=JSON.parse(localStorage.getItem('pa_user')||'null');
 let KEY='pa_cs_'+(USER?USER.email:'anon');let prog=JSON.parse(localStorage.getItem(KEY)||'{}');
 const jpost=o=>fetch(API,{method:'POST',body:JSON.stringify(o)}).then(r=>r.json());
-function loginView(next){cancelAnimationFrame(anim);cur=null;
+function loginView(next,back){cancelAnimationFrame(anim);cur=null;
  app.innerHTML=`<div class="card" style="max-width:520px;margin:30px auto"><h2 style="margin-top:0">Sign in to PA ClinicalSim</h2><p class="sm">Enter your name and the email address where you want your results. Your completed questions are recorded under your name, and a summary of what you got right and wrong is emailed to you after each case. Use your own email address. No password is needed.</p>
  <p><input id="un" placeholder="Full name" autocomplete="name" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--b);background:var(--p2);color:var(--t)"></p>
  <p><input id="ue" type="email" placeholder="Email for your results" autocomplete="email" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--b);background:var(--p2);color:var(--t)"></p>
- <div class="row"><button class="pri" id="lg">Sign in</button><span class="sm" id="lm"></span></div>
+ <div class="row"><button class="pri" id="lg">Sign in</button><button id="gs">Continue without signing in</button><span class="sm" id="lm"></span></div>
  <p class="sm" style="margin-top:12px">Fictional, AI-generated patients. Education only. Your name, email and answers are stored for course progress tracking and are not shared.</p></div>`;
- $('#lg').onclick=async()=>{const n=$('#un').value.trim(),e=$('#ue').value.trim().toLowerCase();if(!n||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)){$('#lm').textContent='Enter your name and a valid email.';return}
+ $('#gs').onclick=()=>{if(back)back();else home()};$('#lg').onclick=async()=>{const n=$('#un').value.trim(),e=$('#ue').value.trim().toLowerCase();if(!n||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)){$('#lm').textContent='Enter your name and a valid email.';return}
   $('#lm').textContent='Signing in...';USER={name:n,email:e};localStorage.setItem('pa_user',JSON.stringify(USER));KEY='pa_cs_'+e;prog=JSON.parse(localStorage.getItem(KEY)||'{}');
   try{const r=await jpost({action:'login',name:n,email:e});SRV=r.cases||{}}catch(x){}
   if(next)next();else home()}}
@@ -58,15 +58,15 @@ function doneCase(c){const s=SRV[c.number],p=prog[c.id];return (p&&(p.answered||
 const $=s=>document.querySelector(s),app=$('#app');let anim=null,cur=null,st=null;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function save(){localStorage.setItem(KEY,JSON.stringify(prog));updScore()}
-function updScore(){const v=Object.values(prog).filter(x=>x&&x.answered!=null),q=v.reduce((a,x)=>a+(x.answered||0),0),d=CASES.filter(doneCase).length,p=v.reduce((a,x)=>a+x.score,0);$('#score').textContent=USER?`Questions completed ${q}/${CASES.length*NQ} · Cases completed ${d}/${CASES.length} · Accuracy ${q?Math.round(100*p/q):0}%`:'';
- let w=document.getElementById('who');if(!w){$('#score').insertAdjacentHTML('afterend','<span id="who" class="sm"></span>');w=document.getElementById('who')}w.innerHTML=USER?`Signed in: <b>${esc(USER.name)}</b> (${esc(USER.email)}) · <a href="#" onclick="signOut();return false" style="color:var(--c)">Sign out</a>`:''}
-function home(){if(!USER){loginView();return}cancelAnimationFrame(anim);cur=null;location.hash='';const cats=[...new Set(CASES.map(c=>c.blueprint.category))].sort();
- app.innerHTML=`<div class="card"><b>Choose a case.</b> Each case has a short AI-generated video of the visit that stays small at the top while the patient monitor, rhythm strip, chart and decision questions stay on screen. Use it live in class: play the video, pause, and ask the room.
+function updScore(){const v=Object.values(prog).filter(x=>x&&x.answered!=null),q=v.reduce((a,x)=>a+(x.answered||0),0),d=CASES.filter(doneCase).length,p=v.reduce((a,x)=>a+x.score,0);$('#score').textContent=`Questions completed ${q}/${CASES.length*NQ} · Cases completed ${d}/${CASES.length} · Accuracy ${q?Math.round(100*p/q):0}%`;
+ let w=document.getElementById('who');if(!w){$('#score').insertAdjacentHTML('afterend','<span id="who" class="sm"></span>');w=document.getElementById('who')}w.innerHTML=!USER?`Guest · <a href="#" onclick="loginView();return false" style="color:var(--c)">Sign in to save results</a>`:`Signed in: <b>${esc(USER.name)}</b> (${esc(USER.email)}) · <a href="#" onclick="signOut();return false" style="color:var(--c)">Sign out</a>`}
+function home(){cancelAnimationFrame(anim);cur=null;location.hash='';const cats=[...new Set(CASES.map(c=>c.blueprint.category))].sort();
+ app.innerHTML=`${USER?'':'<div class="card" style="border-color:var(--c)"><b>Optional sign-in.</b> You can use every case without signing in. Sign in with your name and email to record completed questions and get a right/wrong summary emailed after each case. <button class="pri" onclick="loginView()" style="margin-left:6px">Sign in</button></div>'}<div class="card"><b>Choose a case.</b> Each case has a short AI-generated video of the visit that stays small at the top while the patient monitor, rhythm strip, chart and decision questions stay on screen. Use it live in class: play the video, pause, and ask the room.
  <div class="row" style="margin-top:10px"><select id="f"><option value="">All NCCPA categories</option>${cats.map(c=>`<option>${esc(c)}</option>`).join('')}</select><label class="sm"><input type="checkbox" id="vo"> Only cases with video</label></div></div><div id="g" class="grid"></div>
  <p class="warn">Patients, portraits, voices and videos are fictional and AI-generated. Educational use only; not medical advice. Always verify against current guidelines.</p>`;
  const draw=()=>{const f=$('#f').value,vo=$('#vo').checked;$('#g').innerHTML=CASES.filter(c=>(!f||c.blueprint.category===f)&&(!vo||VIDEOS[c.number])).map(c=>`<div class="tile" onclick="openCase(${c.number})"><b>${c.number}. ${esc(c.chief_complaint)}</b><span class="sm">${esc(c.blueprint.category)}</span><br>${VIDEOS[c.number]?'<span class="tag v">Video</span>':'<span class="tag">No video yet</span>'}<span class="tag">${esc(c.difficulty)}</span>${prog[c.id]?'<span class="tag v">'+(doneCase(c)?'Completed · ':'')+(Math.max(prog[c.id].answered||0,doneCase(c)&&SRV[c.number]?SRV[c.number].total:0))+'/'+NQ+' answered</span>':''}</div>`).join('')};
  $('#f').onchange=draw;$('#vo').onchange=draw;draw();updScore()}
-function openCase(n){if(!USER){loginView(()=>openCase(n));return}cancelAnimationFrame(anim);cur=CASES.find(c=>c.number===n);const c=cur,P=c.scene.patient,v=c.vitals;location.hash='case'+n;
+function openCase(n){cancelAnimationFrame(anim);cur=CASES.find(c=>c.number===n);const c=cur,P=c.scene.patient,v=c.vitals;location.hash='case'+n;
  const has=VIDEOS[n];const vid=has?`<div class="vwrap"><video controls playsinline preload="metadata" src="videos/case${String(n).padStart(2,'0')}.mp4" style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video></div><div class="sm" style="margin-top:4px">AI-generated fictional patient, clinician and nurse.</div>`:`<div class="vwrap"><div class="novid">Video for this case is not available yet. Use the visit transcript, chart and questions.</div></div>`;
  const tr=c.script.map(l=>`<p><b>${esc(l.who.toUpperCase())}:</b> ${esc(l.text)}</p>`).join('');
  app.innerHTML=`<div class="row" style="margin-bottom:10px"><button onclick="home()">← All cases</button><span class="sm">Case ${c.number} · ${esc(c.blueprint.category)} › ${esc(c.blueprint.topic)}</span></div>
@@ -101,14 +101,14 @@ function showStep(i){st.i=i;if(i>=NQ)return debrief();const c=cur,s=c.steps[i],d
 function answer(i,k){if(st.d[i])return;const s=cur.steps[i];const ok=k>=0&&s.options[k].correct;st.d[i]={k,ok};
  const n=st.d.filter(x=>x).length;prog[cur.id]={score:st.d.filter(x=>x&&x.ok).length,answered:n,d:st.d,sent:(prog[cur.id]||{}).sent};save();render(i,k);
  const dots=document.querySelectorAll('.dot');if(dots[i])dots[i].classList.add('done');const sp=document.querySelector('.nav .sm');if(sp)sp.textContent=`Completed ${n} of ${NQ} questions in this case`;
- if(n===NQ)submitResults(false)}
+ if(n===NQ&&USER)submitResults(false)}
 function render(i,k){const s=cur.steps[i];
  document.querySelectorAll('#o .opt').forEach((b,j)=>{b.disabled=true;{const cl=s.options[j].correct?'ok':(j===k?'no':'');if(cl)b.classList.add(cl)}
   const f=document.createElement('div');f.className='fb '+(s.options[j].correct?'ok':'no');f.innerHTML=`<b>${j===k?'Your choice · ':''}${s.options[j].correct?'Correct':'Incorrect'}:</b> ${esc(s.options[j].feedback)}`;b.after(f)});
  $('#rv').style.display='none';$('#r').innerHTML=`<div class="fb" style="border-color:var(--y)"><b>Teaching point:</b> ${esc(s.teaching)}</div>`}
 const strip=x=>String(x).replace(/\s*\[[\d,\s]+\]/g,'');
 function details(){return cur.steps.map((s,i)=>{const d=st.d[i],ci=s.options.findIndex(o=>o.correct);return{q:i+1,task:s.task,prompt:s.prompt,chosen:d&&d.k>=0?s.options[d.k].text:'',correctText:s.options[ci].text,why:strip(s.options[ci].feedback),ok:!!(d&&d.ok)}})}
-async function submitResults(manual){const c=cur,msg=()=>document.getElementById('mailmsg');const p=prog[c.id];if(!manual&&p&&p.sent)return;
+async function submitResults(manual){if(!USER)return;const c=cur,msg=()=>document.getElementById('mailmsg');const p=prog[c.id];if(!manual&&p&&p.sent)return;
  const m=msg();if(m)m.textContent='Sending your results summary...';
  try{const r=await jpost({action:manual?'resend':'complete',name:USER.name,email:USER.email,caseNumber:c.number,condition:c.condition,details:details()});
   if(r.cases)SRV=r.cases;else SRV[c.number]={correct:st.d.filter(x=>x&&x.ok).length,total:NQ};
@@ -116,16 +116,17 @@ async function submitResults(manual){const c=cur,msg=()=>document.getElementById
   const m2=msg();if(m2)m2.innerHTML=r.emailed?`Results emailed to <b>${esc(USER.email)}</b>. Check your spam folder if you do not see it.`:'Your completion was saved, but the email could not be sent. Use the button to try again.'}
  catch(x){const m2=msg();if(m2)m2.textContent='Could not reach the server. Your answers are saved on this device; use the button to try again.'}}
 function retry(n){const c=CASES.find(x=>x.number===n);delete prog[c.id];save();openCase(n)}
+function guestSignIn(){const c=cur,d=st.d;loginView(()=>{prog[c.id]={score:d.filter(x=>x&&x.ok).length,answered:NQ,d};save();openCase(c.number);showStep(NQ)},()=>{openCase(c.number);showStep(NQ)})}
 function missedHtml(){const m=details().filter(x=>!x.ok);if(!m.length)return'<p><b>You answered every question correctly.</b></p>';
  return`<b>Questions to review (${m.length})</b>`+m.map(x=>`<div class="fb no"><b>Q${x.q}. ${esc(x.prompt)}</b><br>Your answer: ${esc(x.chosen||'No answer')}<br>Correct: <b>${esc(x.correctText)}</b><br>${esc(x.why)}</div>`).join('')}
 function debrief(){const c=cur,d=c.debrief;const sc=st.d.filter(x=>x&&x.ok).length,an=st.d.filter(x=>x).length;
  const el=document.createElement('div');el.className='card';
- el.innerHTML=`<h2>Debrief: ${esc(c.condition)}</h2><p class="sm">Answered ${an} of ${NQ} · Correct ${sc} (${Math.round(100*sc/NQ)}%)</p><div class="bar"><i style="width:${sc/NQ*100}%"></i></div><p id="mailmsg" class="sm"></p><div class="row" style="margin-bottom:8px"><button onclick="submitResults(true)">Email my results again</button></div><p>${esc(d.summary)}</p>${missedHtml()}
+ el.innerHTML=`<h2>Debrief: ${esc(c.condition)}</h2><p class="sm">Answered ${an} of ${NQ} · Correct ${sc} (${Math.round(100*sc/NQ)}%)</p><div class="bar"><i style="width:${sc/NQ*100}%"></i></div><p id="mailmsg" class="sm"></p><div class="row" style="margin-bottom:8px">${USER?'<button onclick="submitResults(true)">Email my results again</button>':`<button class="pri" onclick="guestSignIn()">Sign in to record this case and email my results</button>`}</div><p>${esc(d.summary)}</p>${missedHtml()}
  <b>Clinical pearls</b><ul>${d.pearls.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><b>Common pitfalls</b><ul>${d.pitfalls.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
  <b>NCCPA blueprint link</b><p class="sm">${esc(c.blueprint.category)} › ${esc(c.blueprint.topic)}. Tasks: ${c.tasks.map(esc).join('; ')}. <a target="_blank" rel="noopener" href="https://www.nccpa.net/wp-content/uploads/PANCE-Blueprint.pdf">PANCE blueprint</a></p>
  <b>Sources</b><ol>${c.refs.map(r=>`<li><a target="_blank" rel="noopener" href="${esc(r.url)}">${esc(r.label)}</a></li>`).join('')}</ol>
  <div class="row"><button onclick="showStep(NQ-1)">← Back to questions</button><button onclick="retry(${c.number})">Retry</button>${c.number<50?`<button onclick="openCase(${c.number+1})">Next case</button>`:''}<button class="pri" onclick="home()">All cases</button></div>`;
- $('#steps').innerHTML='';$('#steps').appendChild(el);el.scrollIntoView({behavior:'smooth'});if(prog[c.id]&&prog[c.id].sent){const m=document.getElementById('mailmsg');if(m)m.innerHTML=`Results emailed to <b>${esc(USER.email)}</b>.`}else if(an===NQ)submitResults(false)}
+ $('#steps').innerHTML='';$('#steps').appendChild(el);el.scrollIntoView({behavior:'smooth'});if(prog[c.id]&&prog[c.id].sent){const m=document.getElementById('mailmsg');if(m)m.innerHTML=`Results emailed to <b>${esc(USER.email)}</b>.`}else if(an===NQ&&USER)submitResults(false)}
 function loop(){const ec=$('#ecg');if(!ec)return;const e=ec.getContext('2d'),c=cur,hr=c.vitals.hr,ecg=c.ecg;let px=0,last=0,beatPh=0,seed=1,t0=performance.now();const w=900,h=260;e.fillStyle='#050a14';e.fillRect(0,0,w,h);
  const wave=ph=>{const g=(m,s,a)=>a*Math.exp(-((ph-m)**2)/(2*s*s));return g(.2,.025,.12)+g(.4,.008,-.12)+g(.42,.01,1)+g(.45,.01,-.25)+g(.7,.05,ecg==='stemi'?.45:.2)+(ecg==='stemi'?g(.5,.05,.35):0)};
  const frame=t=>{if(!$('#ecg')||cur!==c)return;if(!last)last=t;const dt=(t-last)/1000;last=t;const step=Math.max(1,Math.round(dt*160));
